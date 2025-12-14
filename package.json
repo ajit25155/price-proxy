@@ -1,0 +1,15 @@
+{
+  "name": "price-proxy",
+  "version": "1.0.0",
+  "description": "Live price proxy for stocks, MF, gold, silver & benchmarks",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "express": "^4.18.2",
+    "node-fetch": "^2.6.9",
+    "cheerio": "^1.0.0-rc.12"
+  }
+}
