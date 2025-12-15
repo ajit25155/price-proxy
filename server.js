@@ -107,8 +107,25 @@ async function fetchYahoo(symbol, from, to) {
     symbol
   )}?period1=${toUnix(from)}&period2=${toUnix(to)}&interval=1d`;
 
-  const r = await fetch(url);
-  const j = await r.json();
+  /*const r = await fetch(url);
+  const j = await r.json();*/
+
+  const r = await fetch(url, {
+  headers: {
+    'User-Agent': 'Mozilla/5.0',
+    'Accept': 'application/json'
+  }
+});
+
+const j = await r.text();
+
+// Yahoo returns plain text on rate limit
+if (!r.ok || j.startsWith('Too Many Requests')) {
+  throw new Error('YAHOO_RATE_LIMIT');
+}
+
+const data = JSON.parse(j);
+  
   const c = j?.chart?.result?.[0];
   if (!c) return [];
 
@@ -132,4 +149,5 @@ app.get('/benchmark/gold-history', async (req, res) => {
 const PORT = process.env.PORT || 3000;
 app.listen(PORT, () =>
   console.log(`🚀 Price Proxy running on port ${PORT}`)
+
 );
