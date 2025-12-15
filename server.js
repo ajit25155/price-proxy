@@ -13,6 +13,14 @@ app.use(cors());
 // ================= CONFIG =================
 const ALPHA_VANTAGE_KEY = 'WJZM5I1RPJL585BQ';
 
+// ================= NO-CACHE MIDDLEWARE =================
+app.use((req, res, next) => {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+  res.setHeader('Pragma', 'no-cache');
+  res.setHeader('Expires', '0');
+  next();
+});
+
 // ================= STOCK PRICE =================
 app.get('/stock', async (req, res) => {
   try {
@@ -25,9 +33,11 @@ app.get('/stock', async (req, res) => {
 
     const r = await fetch(url);
     const j = await r.json();
-    const q = j['Global Quote'];
+    const q = j?.['Global Quote'];
 
-    if (!q || !q['05. price']) return res.json({ price: null });
+    if (!q || !q['05. price']) {
+      return res.json({ price: null });
+    }
 
     const price = Number(q['05. price']);
     const prev = Number(q['08. previous close']);
@@ -36,9 +46,11 @@ app.get('/stock', async (req, res) => {
       price,
       change: price && prev ? +(price - prev).toFixed(2) : null,
       percent:
-        price && prev ? +(((price - prev) / prev) * 100).toFixed(2) : null
+        price && prev ? +(((price - prev) / prev) * 100).toFixed(2) : null,
+      fetchedAt: new Date().toISOString() // 🔍 helps debug freshness
     });
-  } catch {
+  } catch (err) {
+    console.error('Stock fetch error:', err.message);
     res.json({ price: null });
   }
 });
@@ -53,7 +65,10 @@ app.get('/mf', async (req, res) => {
     const j = await r.json();
     const nav = j?.data?.[0]?.nav;
 
-    res.json({ price: nav ? Number(nav) : null });
+    res.json({
+      price: nav ? Number(nav) : null,
+      fetchedAt: new Date().toISOString()
+    });
   } catch {
     res.json({ price: null });
   }
@@ -69,8 +84,6 @@ async function getChennaiGoldSilver() {
     const row = $('.today-gold-rate tbody tr').first();
     if (!row.length) return null;
 
-    const date = row.find('.date-col').text().trim();
-
     const extract = (txt) => {
       const m = txt.match(/([\d,]+(?:\.\d+)?)/);
       return m ? Number(m[1].replace(/,/g, '')) : null;
@@ -80,7 +93,7 @@ async function getChennaiGoldSilver() {
     const silver = extract(row.find('td').eq(2).text());
 
     if (!gold22 || !silver) return null;
-    return { date, gold22, silver };
+    return { gold22, silver };
   } catch {
     return null;
   }
@@ -116,17 +129,15 @@ async function fetchYahoo(symbol, from, to) {
 
   const text = await r.text();
 
-  // ❌ Yahoo rate limit or blocked
   if (!r.ok || text.startsWith('Too Many Requests')) {
-    console.error('Yahoo blocked:', text.slice(0, 50));
-    return []; // ✅ graceful fallback
+    console.error('Yahoo blocked');
+    return [];
   }
 
   let data;
   try {
     data = JSON.parse(text);
-  } catch (e) {
-    console.error('Yahoo invalid JSON');
+  } catch {
     return [];
   }
 
@@ -142,27 +153,17 @@ async function fetchYahoo(symbol, from, to) {
 }
 
 app.get('/benchmark/nifty-history', async (req, res) => {
-  try {
-    const prices = await fetchYahoo('^NSEI', req.query.from, req.query.to);
-    res.json({ prices });
-  } catch {
-    res.json({ prices: [] });
-  }
+  const prices = await fetchYahoo('^NSEI', req.query.from, req.query.to);
+  res.json({ prices });
 });
 
 app.get('/benchmark/gold-history', async (req, res) => {
-  try {
-    const prices = await fetchYahoo('GOLDBEES.NS', req.query.from, req.query.to);
-    res.json({ prices });
-  } catch {
-    res.json({ prices: [] });
-  }
+  const prices = await fetchYahoo('GOLDBEES.NS', req.query.from, req.query.to);
+  res.json({ prices });
 });
 
 // ================= START =================
 const PORT = process.env.PORT || 3000;
 app.listen(PORT, () =>
   console.log(`🚀 Price Proxy running on port ${PORT}`)
-
 );
-
