@@ -107,42 +107,56 @@ async function fetchYahoo(symbol, from, to) {
     symbol
   )}?period1=${toUnix(from)}&period2=${toUnix(to)}&interval=1d`;
 
-  /*const r = await fetch(url);
-  const j = await r.json();*/
-
   const r = await fetch(url, {
-  headers: {
-    'User-Agent': 'Mozilla/5.0',
-    'Accept': 'application/json'
+    headers: {
+      'User-Agent': 'Mozilla/5.0',
+      'Accept': 'application/json'
+    }
+  });
+
+  const text = await r.text();
+
+  // ❌ Yahoo rate limit or blocked
+  if (!r.ok || text.startsWith('Too Many Requests')) {
+    console.error('Yahoo blocked:', text.slice(0, 50));
+    return []; // ✅ graceful fallback
   }
-});
 
-const j = await r.text();
+  let data;
+  try {
+    data = JSON.parse(text);
+  } catch (e) {
+    console.error('Yahoo invalid JSON');
+    return [];
+  }
 
-// Yahoo returns plain text on rate limit
-if (!r.ok || j.startsWith('Too Many Requests')) {
-  throw new Error('YAHOO_RATE_LIMIT');
-}
+  const c = data?.chart?.result?.[0];
+  if (!c || !c.timestamp) return [];
 
-const data = JSON.parse(j);
-  
-  const c = j?.chart?.result?.[0];
-  if (!c) return [];
-
-  return c.timestamp.map((t, i) => ({
-    date: new Date(t * 1000).toISOString().slice(0, 10),
-    close: c.indicators.quote[0].close[i]
-  })).filter(p => p.close != null);
+  return c.timestamp
+    .map((t, i) => ({
+      date: new Date(t * 1000).toISOString().slice(0, 10),
+      close: c.indicators.quote[0].close[i]
+    }))
+    .filter(p => p.close != null);
 }
 
 app.get('/benchmark/nifty-history', async (req, res) => {
-  const prices = await fetchYahoo('^NSEI', req.query.from, req.query.to);
-  res.json({ prices });
+  try {
+    const prices = await fetchYahoo('^NSEI', req.query.from, req.query.to);
+    res.json({ prices });
+  } catch {
+    res.json({ prices: [] });
+  }
 });
 
 app.get('/benchmark/gold-history', async (req, res) => {
-  const prices = await fetchYahoo('GOLDBEES.NS', req.query.from, req.query.to);
-  res.json({ prices });
+  try {
+    const prices = await fetchYahoo('GOLDBEES.NS', req.query.from, req.query.to);
+    res.json({ prices });
+  } catch {
+    res.json({ prices: [] });
+  }
 });
 
 // ================= START =================
@@ -151,3 +165,4 @@ app.listen(PORT, () =>
   console.log(`🚀 Price Proxy running on port ${PORT}`)
 
 );
+
